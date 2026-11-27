@@ -75,7 +75,22 @@ h2.sec{font-size:22px;margin:26px 0 12px}
 .mission.next{border-color:var(--primary);box-shadow:0 4px 0 var(--primary-deep)}
 .node{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:800 20px var(--font-display);background:var(--primary-soft);color:var(--primary);border:3px solid var(--primary)}
 .mission.locked .node{background:var(--surface2);color:var(--muted);border:3px dashed var(--line)}
-.mission.done .node{background:var(--good-soft);color:var(--good);border-color:var(--good)}
+.mission.t-g .node{background:var(--good-soft);color:var(--good);border-color:var(--good)}
+.mission.t-y .node{background:var(--xp-soft);color:var(--ink);border-color:var(--xp)}
+.mission.t-r .node{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+.pbar{height:10px;border-radius:99px;background:var(--surface2);border:1px solid var(--line);overflow:hidden;margin:8px 0 2px}
+.pbar i{display:block;height:100%;border-radius:99px;transition:width .6s}
+.pbar.t-g i{background:var(--good)}.pbar.t-y i{background:var(--xp)}.pbar.t-r i{background:var(--bad)}
+.ptxt{font-size:13px;color:var(--muted)}
+.pg{background:var(--surface);border:2px solid var(--line);border-radius:18px;padding:14px}
+.pgrow{display:flex;flex-wrap:wrap;gap:8px}
+.pgc{width:42px;height:42px;border-radius:12px;border:3px solid var(--line);background:var(--surface2);color:var(--ink);font:800 16px var(--font-display);cursor:pointer;display:grid;place-items:center}
+.pgc.t-g,.legend i.t-g{background:var(--good);border-color:var(--good);color:#fff}
+.pgc.t-y,.legend i.t-y{background:var(--xp);border-color:var(--xp);color:#1d1d1d}
+.pgc.t-r,.legend i.t-r{background:var(--bad);border-color:var(--bad);color:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:14px;height:14px;border-radius:5px;border:2px solid var(--line);display:inline-block}
 .era{font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
 .mission h3{font-size:19px}
 .mission p{font-size:15px;color:var(--muted)}
@@ -409,7 +424,12 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const MI=id=>MISSIONS.find(m=>m.id===id);
 const stars=id=>(S.m[id]||{}).stars||0;
 const core=MISSIONS.filter(m=>!m.boss);
-const unlocked=i=>i===0||(MISSIONS[i].boss?core.every(m=>stars(m.id)>=1):stars(MISSIONS[i-1].id)>=1);
+const unlocked=()=>true;
+/* Bester Anteil richtiger Antworten (0 bis 1), null = noch nicht versucht */
+const ratio=id=>{const r=S.m[id];if(!r||!r.tries)return null;if(typeof r.pct==="number")return r.pct;const mm=MI(id);return Math.min(1,(r.best||0)/(mm.boss?8:mm.qs.length))};
+/* g = alles richtig, y = ab 80 %, r = unter 80 %, n = offen */
+const tone4=id=>{const p=ratio(id);return p===null?"n":p>=.999?"g":p>=.8?"y":"r"};
+const TONE_TXT={g:"alles richtig",y:"mindestens 80 % richtig",r:"unter 80 % richtig",n:"noch nicht gespielt"};
 
 /* ---------- Ton, Konfetti, Hinweise ---------- */
 let ac=null;
@@ -457,19 +477,22 @@ const starRow=(n,s=18)=>`<span class="stars" aria-label="${n} von 3 Sternen">${[
 
 function home(){
  const r=rank(S.xp),total=MISSIONS.reduce((a,m)=>a+stars(m.id),0),bc=Object.keys(S.b).length;
- const nextI=MISSIONS.findIndex((m,i)=>unlocked(i)&&stars(m.id)===0);
+ const nextI=MISSIONS.findIndex(m=>ratio(m.id)===null);
  app.innerHTML=`
  <section class="hero"><h1>Reise durch die Jahre 1914 bis 1923</h1>
- <p>Pro Mission lernst du den Stoff: lesen, anhören oder als Clip anschauen. Danach stellst du dich den Fragen. Richtige Antworten bringen XP, Serien bringen Bonus, am Ende winken Sterne und Abzeichen.</p></section>
+ <p>Pro Mission lernst du den Stoff: lesen, anhören oder als Clip anschauen. Danach stellst du dich den Fragen. Alle Missionen sind frei wählbar. Richtige Antworten bringen XP, Serien bringen Bonus, am Ende winken Sterne und Abzeichen.</p></section>
  <div class="rank"><div class="row"><span>Rang: ${esc(r.name)}</span><span>${S.xp} XP</span></div><div class="meter" role="progressbar" aria-valuenow="${Math.round(r.pct*100)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.round(r.pct*100)}%"></i></div>
  <small>${r.next?`Noch ${r.hi-S.xp} XP bis ${esc(r.next)}`:"Höchster Rang erreicht"}</small></div>
  <div class="tiles"><div class="tile"><b>${total}/${MISSIONS.length*3}</b><span>Sterne</span></div><div class="tile"><b>${MISSIONS.filter(m=>stars(m.id)>0).length}/${MISSIONS.length}</b><span>Missionen</span></div><div class="tile"><b>${bc}/${BADGES.length}</b><span>Abzeichen</span></div></div>
+ <h2 class="sec">Themenfortschritt</h2>
+ <div class="pg"><div class="pgrow">${MISSIONS.map((m,i)=>`<button class="pgc t-${tone4(m.id)}" data-a="open" data-id="${m.id}" title="${esc(m.title)}: ${TONE_TXT[tone4(m.id)]}" aria-label="${esc(m.title)}: ${TONE_TXT[tone4(m.id)]}">${m.boss?icon("trophy",16):i+1}</button>`).join("")}</div>
+ <div class="legend"><span><i class="t-g"></i>alles richtig</span><span><i class="t-y"></i>ab 80 %</span><span><i class="t-r"></i>unter 80 %</span><span><i class="t-n"></i>offen</span></div></div>
  <h2 class="sec">Missionen</h2><div class="map">${MISSIONS.map((m,i)=>{
-  const open=unlocked(i),n=stars(m.id),tried=(S.m[m.id]||{}).tries>0;
-  const cls=!open?"locked":n>0?"done":i===nextI?"next":"";
-  const lab=!open?"Gesperrt":n>0?"Nochmal":tried?"Weiter":"Start";
-  return `<article class="mission ${cls}"><div class="node">${!open?icon("lock",20):n>0?icon("check",22):m.boss?icon("trophy",22):i+1}</div>
-  <div><span class="era">${esc(m.era)}</span><h3>${esc(m.title)}</h3><p>${open?esc(m.teaser):"Schließe die Mission davor mit mindestens einem Stern ab."}</p>${starRow(n)}</div>
+  const open=true,n=stars(m.id),tried=(S.m[m.id]||{}).tries>0,tn=tone4(m.id),pr=ratio(m.id);
+  const cls=("t-"+tn)+(i===nextI?" next":"");
+  const lab=tried?"Nochmal":"Start";
+  return `<article class="mission ${cls}"><div class="node">${tn==="g"?icon("check",22):m.boss?icon("trophy",22):i+1}</div>
+  <div><span class="era">${esc(m.era)}</span><h3>${esc(m.title)}</h3><p>${esc(m.teaser)}</p>${starRow(n)}<div class="pbar t-${tn}" role="img" aria-label="${TONE_TXT[tn]}"><i style="width:${pr===null?0:Math.round(pr*100)}%"></i></div><small class="ptxt">${pr===null?"Noch nicht gespielt":Math.round(pr*100)+" % richtig, "+TONE_TXT[tn]}</small></div>
   <button class="btn ${i===nextI?"primary":""}" data-a="open" data-id="${m.id}" ${open?"":'aria-disabled="true"'}>${lab}</button></article>`}).join("")}</div>
  <h2 class="sec">Abzeichen</h2><div class="badges">${BADGES.map(b=>`<div class="badge ${S.b[b.id]?"on":""}"><span class="bi">${icon(b.ic,20)}</span><span><b>${esc(b.name)}</b>${esc(b.desc)}</span></div>`).join("")}</div>
  <div class="foot"><span>Der Fortschritt wird nur in diesem Browser gespeichert.</span><button class="btn" data-a="reset">Fortschritt löschen</button></div>`;
@@ -586,7 +609,7 @@ function next(){
 }
 function finish(){
  const pct=Q.first/Q.n,st=Q.first===Q.n?3:pct>=.8?2:pct>=.6?1:0,prev=S.m[Q.id]||{};
- S.m[Q.id]={stars:Math.max(prev.stars||0,st),tries:(prev.tries||0)+1,best:Math.max(prev.best||0,Q.first)};
+ S.m[Q.id]={stars:Math.max(prev.stars||0,st),tries:(prev.tries||0)+1,best:Math.max(prev.best||0,Q.first),pct:Math.max(ratio(Q.id)||0,pct)};
  if(st>=1)badge("first");if(st===3)badge("stars3");
  if(core.every(m=>stars(m.id)>=1))badge("all");
  if(MI(Q.id).boss&&st>=1)badge("boss");
